@@ -46,3 +46,5 @@ prisma/schema.prisma        database schema
 ## GDPR notes
 
 Quote submissions store name, company, email, phone and IP (the IP only for rate-limiting spam). That's the minimum needed to answer a quote. If a client asks for deletion, delete their rows from the `Quote` table (Prisma Studio: `npm run db:studio`). The form links to your privacy policy — make sure that page mentions quote data and where it's hosted (your database provider's region; pick an EU region when creating the database).
+
+test line
