@@ -4,6 +4,7 @@ import "@fontsource-variable/mona-sans";
 import "./globals.css";
 import { CartProvider, CartLink } from "@/components/CartProvider";
 import { getCategories } from "@/lib/categories";
+import { Analytics } from "@vercel/analytics/next";
 
 export const metadata: Metadata = {
   title: { default: "Shop — MRCHXV", template: "%s — MRCHXV Shop" },
@@ -76,6 +77,7 @@ export default async function RootLayout({ children }: { children: React.ReactNo
             </div>
           </footer>
         </CartProvider>
+        <Analytics />
       </body>
     </html>
   );
