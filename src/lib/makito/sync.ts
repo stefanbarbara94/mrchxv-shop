@@ -263,7 +263,7 @@ async function syncPrintData(
         create: {
           techniqueId: t.techniqueId,
           description: t.description,
-          maximumColours: t.maximumColours,
+          maximumColors: t.maximumColours,
           fullColour: t.fullColour,
           minPrice: pricing?.minPrice ?? null,
           setupFee: pricing?.setupFee ?? null,
@@ -271,7 +271,7 @@ async function syncPrintData(
         },
         update: {
           description: t.description,
-          maximumColours: t.maximumColours,
+          maximumColors: t.maximumColours,
           fullColour: t.fullColour,
           minPrice: pricing?.minPrice ?? null,
           setupFee: pricing?.setupFee ?? null,
@@ -281,14 +281,21 @@ async function syncPrintData(
     })
   );
 
+  // Only techniques print-config actually defines get a row — price-list
+  // can reference technique ids print-config doesn't (e.g. techniques not
+  // used on any current product), which would otherwise violate the
+  // foreign key when we try to attach their tiers below.
+  const knownTechniqueIds = new Set(printConfig.techniques.map((t) => t.techniqueId));
+
   // Price tiers: full wipe + recreate per technique we have data for.
-  const techniqueIdsWithTiers = [...new Set(printPricing.tiers.map((t) => t.techniqueId))];
+  const relevantTiers = printPricing.tiers.filter((t) => knownTechniqueIds.has(t.techniqueId));
+  const techniqueIdsWithTiers = [...new Set(relevantTiers.map((t) => t.techniqueId))];
   if (techniqueIdsWithTiers.length > 0) {
     await prisma.printPriceTier.deleteMany({
       where: { techniqueId: { in: techniqueIdsWithTiers } },
     });
     await prisma.printPriceTier.createMany({
-      data: printPricing.tiers.map((t) => ({
+      data: relevantTiers.map((t) => ({
         id: randomUUID(),
         techniqueId: t.techniqueId,
         minQty: t.minQty,
@@ -322,9 +329,7 @@ async function syncPrintData(
       skipDuplicates: true,
     });
 
-    // Only link to techniques we actually have a definition row for —
-    // otherwise this insert would fail its foreign key.
-    const knownTechniqueIds = new Set(printConfig.techniques.map((t) => t.techniqueId));
+    // (knownTechniqueIds already computed above — reused here.)
     const links = areasForKnownProducts.flatMap((a, i) =>
       a.techniqueRefs
         .filter((ref) => knownTechniqueIds.has(ref.techniqueId))
