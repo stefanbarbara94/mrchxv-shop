@@ -24,9 +24,7 @@ export default async function RootLayout({ children }: { children: React.ReactNo
                 <a href="https://mrchxv.vercel.app">About us</a>
               </nav>
               <Link href="/" aria-label="MRCHXV shop home">
-                <span className="logo-box">
-                  MRCH<span className="xv">XV</span>
-                </span>
+                <img src="/logo.png" alt="MRCHXV" className="logo-img" />
               </Link>
               <nav className="nav-links">
                 <a href="https://mrchxv.vercel.app">Contact</a>
@@ -52,9 +50,7 @@ export default async function RootLayout({ children }: { children: React.ReactNo
 
           <footer className="site-footer">
             <div className="container" style={{ display: "flex", flexWrap: "wrap", gap: 48, justifyContent: "space-between" }}>
-              <span className="logo-box">
-                MRCH<span className="xv">XV</span>
-              </span>
+              <img src="/logo.png" alt="MRCHXV" className="logo-img" />
               <div className="footer-col">
                 <h4>Catalogue</h4>
                 <ul>

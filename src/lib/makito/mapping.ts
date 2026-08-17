@@ -21,6 +21,7 @@
  */
 
 const ASSET_BASE_MARKER = "/catalog/assets/";
+const PRINT_ASSET_BASE_MARKER = "/print-config/assets/";
 
 export type NormalisedVariant = {
   sku: string;
@@ -82,6 +83,13 @@ function assetPath(url?: string | null): string | undefined {
   if (!url) return undefined;
   const i = url.indexOf(ASSET_BASE_MARKER);
   return i === -1 ? undefined : url.slice(i + ASSET_BASE_MARKER.length);
+}
+
+/** Same idea, but for print-config's own image URLs (different prefix). */
+function printAssetPath(url?: string | null): string | undefined {
+  if (!url) return undefined;
+  const i = url.indexOf(PRINT_ASSET_BASE_MARKER);
+  return i === -1 ? undefined : url.slice(i + PRINT_ASSET_BASE_MARKER.length);
 }
 
 function stripHtml(html?: string | null): string | undefined {
@@ -295,4 +303,158 @@ export function slugifyCategory(makitoCategory?: string): string {
     .replace(/[^a-z0-9]+/g, "-")
     .replace(/(^-+|-+$)/g, "");
   return slug || "uncategorised";
+}
+
+// ── Print config & pricing: CONFIRMED against real samples (2026-08) ───────
+// Two feeds, joined by a shared numeric technique id:
+//
+//   print-config:  { products: [{ id (=ref), areas: [{ id, position, image,
+//                     width, height, techniques }] }],
+//                     positions: [{ id, description }],
+//                     techniques: [{ id, description, category,
+//                       maximumColors, fullColor, tiers }] }
+//
+//   print-price-list: { printPriceList: [{ id, prices: { minPrice, setupFee,
+//                        additionalSetupFee, tiers: [{ threshold, price,
+//                        additionalPrice }] } }] }
+//
+// An area's `techniques` field is a compact comma-separated string, each
+// token either "TECHID(MAXCOLOURS)" or a bare "TECHID" (bare = full-colour,
+// e.g. digital print — no discrete colour count applies). Confirmed by
+// cross-checking against the `fullColor` flag on matching technique
+// definitions.
+
+export type NormalisedPrintArea = {
+  ref: string; // product ref
+  areaCode: string;
+  positionId?: string;
+  widthMm?: number;
+  heightMm?: number;
+  image?: string; // path fragment for /api/print-image
+  techniqueRefs: { techniqueId: string; maxColours: number | null }[];
+};
+
+export type NormalisedPrintTechnique = {
+  techniqueId: string;
+  description: string;
+  maximumColours?: number;
+  fullColour: boolean;
+};
+
+export type NormalisedPrintPriceTier = {
+  techniqueId: string;
+  minQty: number;
+  price: number;
+  additionalPrice: number | null;
+};
+
+export type NormalisedPrintTechniquePricing = {
+  techniqueId: string;
+  minPrice: number | null;
+  setupFee: number | null;
+  additionalSetupFee: number | null;
+};
+
+function parseTechniqueTokens(
+  raw: unknown
+): { techniqueId: string; maxColours: number | null }[] {
+  if (typeof raw !== "string" || !raw.trim()) return [];
+  return raw
+    .split(",")
+    .map((token) => token.trim())
+    .filter(Boolean)
+    .map((token) => {
+      const match = token.match(/^(\d+)(?:\((\d+)\))?$/);
+      if (!match) return null;
+      return {
+        techniqueId: match[1],
+        maxColours: match[2] ? Number(match[2]) : null,
+      };
+    })
+    .filter((t): t is { techniqueId: string; maxColours: number | null } => t !== null);
+}
+
+export function mapPrintConfig(feed: unknown): {
+  areas: NormalisedPrintArea[];
+  techniques: NormalisedPrintTechnique[];
+  positionLabels: Map<string, string>;
+} {
+  const productRows = asArray(feed, "products");
+  const areas: NormalisedPrintArea[] = [];
+
+  for (const row of productRows) {
+    const ref = String(row.id ?? "").trim();
+    if (!ref) continue;
+    const areaRows: any[] = Array.isArray(row.areas) ? row.areas : [];
+    for (const a of areaRows) {
+      const areaCode = String(a.id ?? "").trim();
+      if (!areaCode) continue;
+      areas.push({
+        ref,
+        areaCode,
+        positionId: a.position ? String(a.position) : undefined,
+        widthMm: typeof a.width === "number" ? a.width : undefined,
+        heightMm: typeof a.height === "number" ? a.height : undefined,
+        image: printAssetPath(a.image),
+        techniqueRefs: parseTechniqueTokens(a.techniques),
+      });
+    }
+  }
+
+  const techniqueRows = asArray(feed, "techniques");
+  const techniques: NormalisedPrintTechnique[] = techniqueRows
+    .map((t) => ({
+      techniqueId: String(t.id ?? "").trim(),
+      description: String(t.description ?? "").trim(),
+      maximumColours: typeof t.maximumColors === "number" ? t.maximumColors : undefined,
+      // Makito sends this as the STRING "true"/"false", not a real boolean.
+      fullColour: String(t.fullColor).toLowerCase() === "true",
+    }))
+    .filter((t) => t.techniqueId && t.description);
+
+  const positionRows = asArray(feed, "positions");
+  const positionLabels = new Map<string, string>();
+  for (const p of positionRows) {
+    if (p.id && p.description) positionLabels.set(String(p.id), String(p.description));
+  }
+
+  return { areas, techniques, positionLabels };
+}
+
+export function mapPrintPriceList(feed: unknown): {
+  pricing: NormalisedPrintTechniquePricing[];
+  tiers: NormalisedPrintPriceTier[];
+} {
+  const rows = asArray(feed, "printPriceList");
+  const pricing: NormalisedPrintTechniquePricing[] = [];
+  const tiers: NormalisedPrintPriceTier[] = [];
+
+  for (const row of rows) {
+    const techniqueId = String(row.id ?? "").trim();
+    if (!techniqueId) continue;
+    const prices = row.prices ?? {};
+
+    pricing.push({
+      techniqueId,
+      minPrice: typeof prices.minPrice === "number" ? prices.minPrice : null,
+      setupFee: typeof prices.setupFee === "number" ? prices.setupFee : null,
+      additionalSetupFee:
+        typeof prices.additionalSetupFee === "number" ? prices.additionalSetupFee : null,
+    });
+
+    const tierRows: any[] = Array.isArray(prices.tiers) ? prices.tiers : [];
+    for (const t of tierRows) {
+      const minQty = Number(t.threshold);
+      const price = Number(t.price);
+      if (!Number.isFinite(minQty) || !Number.isFinite(price)) continue;
+      tiers.push({
+        techniqueId,
+        minQty,
+        price,
+        additionalPrice: typeof t.additionalPrice === "number" ? t.additionalPrice : null,
+      });
+    }
+  }
+
+  return { pricing, tiers };
 }

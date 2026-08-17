@@ -10,15 +10,24 @@
  */
 import { revalidateTag } from "next/cache";
 import { prisma } from "../db";
-import { getCatalog, getPriceList, getStock } from "./client";
-import { mapCatalog, mapPriceList, mapStock, slugifyCategory } from "./mapping";
+import { getCatalog, getPriceList, getStock, getPrintConfig, getPrintPriceList } from "./client";
+import {
+  mapCatalog,
+  mapPriceList,
+  mapStock,
+  mapPrintConfig,
+  mapPrintPriceList,
+  slugifyCategory,
+} from "./mapping";
+import { randomUUID } from "node:crypto";
 
 const DEFAULT_MARKUP = Number(process.env.DEFAULT_MARKUP ?? "1.8");
 
 export async function runSync(): Promise<{ products: number; variants: number }> {
   const log = await prisma.syncLog.create({ data: {} });
   try {
-    // 1. Pull all three feeds first — if any fails, we change nothing.
+    // 1. Pull the three feeds the shop depends on — if any fails, we
+    //    change nothing about products/prices/stock.
     const [catalogRaw, pricesRaw, stockRaw] = await Promise.all([
       getCatalog(),
       getPriceList(),
@@ -28,6 +37,27 @@ export async function runSync(): Promise<{ products: number; variants: number }>
     const products = mapCatalog(catalogRaw);
     const costTiers = mapPriceList(pricesRaw);
     const stock = mapStock(stockRaw);
+
+    // Print/decoration data is fetched separately and is NOT allowed to
+    // fail the whole sync — print-price-list has broken on Makito's own
+    // side before (a malformed character in their file). If either feed
+    // is unavailable this run, we just skip updating decoration data and
+    // keep whatever was there from the last successful run.
+    let printConfig: ReturnType<typeof mapPrintConfig> | null = null;
+    let printPricing: ReturnType<typeof mapPrintPriceList> | null = null;
+    try {
+      const [printConfigRaw, printPriceListRaw] = await Promise.all([
+        getPrintConfig(),
+        getPrintPriceList(),
+      ]);
+      printConfig = mapPrintConfig(printConfigRaw);
+      printPricing = mapPrintPriceList(printPriceListRaw);
+    } catch (err) {
+      console.warn(
+        "Print/decoration feeds unavailable this sync — skipping decoration data update:",
+        err instanceof Error ? err.message : err
+      );
+    }
 
     console.log(
       `Fetched feeds: ${products.length} products, ${costTiers.length} cost tiers, ${stock.length} stock rows. Starting import…`
@@ -163,6 +193,14 @@ export async function runSync(): Promise<{ products: number; variants: number }>
       console.log(`Imported ${productCount} / ${products.length} products…`);
     }
 
+    // 4. Print/decoration data — only if this run's fetch succeeded.
+    if (printConfig && printPricing) {
+      await syncPrintData(printConfig, printPricing, new Set(products.map((p) => p.ref)));
+      console.log(
+        `Synced decoration data: ${printConfig.techniques.length} techniques, ${printConfig.areas.length} print areas.`
+      );
+    }
+
     await prisma.syncLog.update({
       where: { id: log.id },
       data: {
@@ -198,4 +236,107 @@ export async function runSync(): Promise<{ products: number; variants: number }>
 
 function round2(n: number): number {
   return Math.round(n * 100) / 100;
+}
+
+/**
+ * Writes the decoration/print catalogue: the global technique list (merged
+ * from print-config's descriptions with print-price-list's pricing), and
+ * per-product print areas. Areas are wiped and recreated wholesale each run
+ * — far simpler than diffing, and areas change rarely enough that this is
+ * cheap relative to the main product loop.
+ */
+async function syncPrintData(
+  printConfig: NonNullable<ReturnType<typeof mapPrintConfig>>,
+  printPricing: NonNullable<ReturnType<typeof mapPrintPriceList>>,
+  knownRefs: Set<string>
+) {
+  const pricingById = new Map(printPricing.pricing.map((p) => [p.techniqueId, p]));
+
+  // Techniques: merge description/colours (print-config) with pricing
+  // (print-price-list). Only keep ones we actually have a description for
+  // — a bare pricing row with no description isn't useful to show anyone.
+  await Promise.all(
+    printConfig.techniques.map((t) => {
+      const pricing = pricingById.get(t.techniqueId);
+      return prisma.printTechnique.upsert({
+        where: { techniqueId: t.techniqueId },
+        create: {
+          techniqueId: t.techniqueId,
+          description: t.description,
+          maximumColours: t.maximumColours,
+          fullColour: t.fullColour,
+          minPrice: pricing?.minPrice ?? null,
+          setupFee: pricing?.setupFee ?? null,
+          additionalSetupFee: pricing?.additionalSetupFee ?? null,
+        },
+        update: {
+          description: t.description,
+          maximumColours: t.maximumColours,
+          fullColour: t.fullColour,
+          minPrice: pricing?.minPrice ?? null,
+          setupFee: pricing?.setupFee ?? null,
+          additionalSetupFee: pricing?.additionalSetupFee ?? null,
+        },
+      });
+    })
+  );
+
+  // Price tiers: full wipe + recreate per technique we have data for.
+  const techniqueIdsWithTiers = [...new Set(printPricing.tiers.map((t) => t.techniqueId))];
+  if (techniqueIdsWithTiers.length > 0) {
+    await prisma.printPriceTier.deleteMany({
+      where: { techniqueId: { in: techniqueIdsWithTiers } },
+    });
+    await prisma.printPriceTier.createMany({
+      data: printPricing.tiers.map((t) => ({
+        id: randomUUID(),
+        techniqueId: t.techniqueId,
+        minQty: t.minQty,
+        price: t.price,
+        additionalPrice: t.additionalPrice,
+      })),
+      skipDuplicates: true,
+    });
+  }
+
+  // Print areas: only for products we actually just synced (avoids a
+  // foreign-key error if print-config mentions a ref outside this run's
+  // catalogue snapshot). Full wipe + recreate per run.
+  const areasForKnownProducts = printConfig.areas.filter((a) => knownRefs.has(a.ref));
+  const refsWithAreas = [...new Set(areasForKnownProducts.map((a) => a.ref))];
+
+  if (refsWithAreas.length > 0) {
+    await prisma.printArea.deleteMany({ where: { productId: { in: refsWithAreas } } });
+
+    const areaIds = areasForKnownProducts.map(() => randomUUID());
+    await prisma.printArea.createMany({
+      data: areasForKnownProducts.map((a, i) => ({
+        id: areaIds[i],
+        productId: a.ref,
+        areaCode: a.areaCode,
+        label: a.positionId ? printConfig.positionLabels.get(a.positionId) ?? null : null,
+        widthMm: a.widthMm,
+        heightMm: a.heightMm,
+        image: a.image,
+      })),
+      skipDuplicates: true,
+    });
+
+    // Only link to techniques we actually have a definition row for —
+    // otherwise this insert would fail its foreign key.
+    const knownTechniqueIds = new Set(printConfig.techniques.map((t) => t.techniqueId));
+    const links = areasForKnownProducts.flatMap((a, i) =>
+      a.techniqueRefs
+        .filter((ref) => knownTechniqueIds.has(ref.techniqueId))
+        .map((ref) => ({
+          id: randomUUID(),
+          printAreaId: areaIds[i],
+          techniqueId: ref.techniqueId,
+          maxColors: ref.maxColours,
+        }))
+    );
+    if (links.length > 0) {
+      await prisma.printAreaTechnique.createMany({ data: links, skipDuplicates: true });
+    }
+  }
 }

@@ -196,19 +196,10 @@ button {
   right: 0;
 }
 
-.logo-box {
-  border: 1.5px solid var(--ink);
-  padding: 4px 12px 6px;
-  font-weight: 800;
-  letter-spacing: 0.02em;
-  transform: skew(-1deg);
-  background: var(--white);
-  white-space: nowrap;
-  border-radius: 0 8px 0 0;
-}
-
-.logo-box .xv {
-  color: var(--orange);
+.logo-img {
+  height: 36px;
+  width: auto;
+  display: block;
 }
 
 .site-footer {

@@ -138,6 +138,11 @@ export async function getCatalogAsset(pathSegments: string[]): Promise<Response>
   return authedGet(`/catalog/assets/${pathSegments.map(encodeURIComponent).join("/")}`);
 }
 
+/** Same idea as getCatalogAsset, but print-config's images live under a different base path. */
+export async function getPrintConfigAsset(pathSegments: string[]): Promise<Response> {
+  return authedGet(`/print-config/assets/${pathSegments.map(encodeURIComponent).join("/")}`);
+}
+
 // ── Orders (admin-triggered only — a shop visitor can never reach this) ─────
 
 export type MakitoOrderItem = {

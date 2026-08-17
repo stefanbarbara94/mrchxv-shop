@@ -34,6 +34,7 @@ model Product {
   raw            Json? // last raw Makito payload, for debugging/remapping
   variants       Variant[]
   priceTiers     PriceTier[]
+  printAreas     PrintArea[]
   updatedAt      DateTime    @updatedAt
   createdAt      DateTime    @default(now())
 
@@ -70,6 +71,65 @@ model PriceTier {
 model MarkupRule {
   category   String  @id
   multiplier Decimal @db.Decimal(6, 3)
+}
+
+// A printable area on a product (e.g. "front, 25×20mm"), from Makito's
+// print-config feed. Re-synced wholesale each run (delete + recreate per
+// product) since areas rarely change and a full replace is simpler than
+// diffing.
+model PrintArea {
+  id         String               @id @default(cuid())
+  productId  String
+  product    Product              @relation(fields: [productId], references: [ref], onDelete: Cascade)
+  areaCode   String // "A1"
+  label      String? // resolved position description, e.g. "In the body-side chuck"
+  widthMm    Int?
+  heightMm   Int?
+  image      String? // path fragment for /api/print-image
+  techniques PrintAreaTechnique[]
+
+  @@unique([productId, areaCode])
+}
+
+// One technique available on one print area, with the max colours usable
+// THERE specifically (Makito allows the same technique to have a different
+// max colour count per area on the same product).
+model PrintAreaTechnique {
+  id          String    @id @default(cuid())
+  printAreaId String
+  printArea   PrintArea @relation(fields: [printAreaId], references: [id], onDelete: Cascade)
+  techniqueId String
+  technique   PrintTechnique @relation(fields: [techniqueId], references: [techniqueId])
+  maxColors   Int? // null = full-colour / no discrete colour count (e.g. digital print)
+}
+
+// The global catalogue of decoration techniques (pad printing, laser
+// engraving, embroidery, etc.) — shared across all products, from
+// print-config's `techniques` list merged with print-price-list's pricing.
+model PrintTechnique {
+  techniqueId        String               @id // Makito's numeric id, e.g. "100112"
+  description        String // "PAD PRINTING B" — already English from Makito
+  maximumColors      Int?
+  fullColour         Boolean              @default(false)
+  minPrice           Decimal?             @db.Decimal(10, 2) // minimum charge for the whole print run
+  setupFee           Decimal?             @db.Decimal(10, 2) // one-time, first colour
+  additionalSetupFee Decimal?             @db.Decimal(10, 2) // one-time, per additional colour
+  areaLinks          PrintAreaTechnique[]
+  tiers              PrintPriceTier[]
+}
+
+// Quantity-break decoration pricing per technique. `price` is per piece for
+// the first colour; `additionalPrice` is the extra per piece for each
+// additional colour beyond the first.
+model PrintPriceTier {
+  id              String         @id @default(cuid())
+  techniqueId     String
+  technique       PrintTechnique @relation(fields: [techniqueId], references: [techniqueId], onDelete: Cascade)
+  minQty          Int
+  price           Decimal        @db.Decimal(10, 4)
+  additionalPrice Decimal?       @db.Decimal(10, 4)
+
+  @@unique([techniqueId, minQty])
 }
 
 // A quote request — the shop's primary conversion.

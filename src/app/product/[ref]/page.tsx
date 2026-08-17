@@ -5,6 +5,7 @@ import { labelFromSlug } from "@/lib/categories";
 import { formatEur, VAT_NOTE } from "@/lib/pricing";
 import { AddToCart } from "@/components/AddToCart";
 import { ProductImage } from "@/components/ProductImage";
+import { PrintCalculator } from "@/components/PrintCalculator";
 
 export const revalidate = 3600;
 
@@ -30,9 +31,47 @@ export default async function ProductPage({ params }: { params: { ref: string } 
     include: {
       variants: { orderBy: { sku: "asc" } },
       priceTiers: { orderBy: { minQty: "asc" } },
+      printAreas: {
+        orderBy: { areaCode: "asc" },
+        include: {
+          techniques: {
+            include: {
+              technique: { include: { tiers: { orderBy: { minQty: "asc" } } } },
+            },
+          },
+        },
+      },
     },
   });
   if (!product || !product.published) notFound();
+
+  const printAreas = product.printAreas.map((area) => ({
+    id: area.id,
+    areaCode: area.areaCode,
+    label: area.label,
+    widthMm: area.widthMm,
+    heightMm: area.heightMm,
+    image: area.image,
+    techniques: area.techniques
+      .filter((link) => link.technique) // guard against an orphaned link
+      .map((link) => ({
+        techniqueId: link.techniqueId,
+        maxColours: link.maxColors,
+        description: link.technique.description,
+        fullColour: link.technique.fullColour,
+        minPrice: link.technique.minPrice !== null ? Number(link.technique.minPrice) : null,
+        setupFee: link.technique.setupFee !== null ? Number(link.technique.setupFee) : null,
+        additionalSetupFee:
+          link.technique.additionalSetupFee !== null
+            ? Number(link.technique.additionalSetupFee)
+            : null,
+        tiers: link.technique.tiers.map((t) => ({
+          minQty: t.minQty,
+          price: Number(t.price),
+          additionalPrice: t.additionalPrice !== null ? Number(t.additionalPrice) : null,
+        })),
+      })),
+  }));
 
   const tiers = product.priceTiers
     .filter((t) => t.price !== null)
@@ -109,6 +148,12 @@ export default async function ProductPage({ params }: { params: { ref: string } 
             }))}
           />
         </div>
+
+        {printAreas.length > 0 && (
+          <div style={{ marginTop: 32 }}>
+            <PrintCalculator areas={printAreas} defaultQty={product.moq} />
+          </div>
+        )}
 
         {specs.some(([, v]) => v) && (
           <table className="tiers" style={{ marginTop: 32 }}>
