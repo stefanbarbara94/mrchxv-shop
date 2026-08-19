@@ -1,7 +1,7 @@
 "use client";
 
 import { useMemo, useState } from "react";
-import { useCart } from "./CartProvider";
+import { useCart, type CartDecoration } from "./CartProvider";
 import { unitPriceForQty, formatEur, type DisplayTier } from "@/lib/pricing";
 
 type VariantOption = {
@@ -17,16 +17,21 @@ export function AddToCart({
   moq,
   tiers,
   variants,
+  qty,
+  onQtyChange,
+  decoration,
 }: {
   refId: string;
   name: string;
   moq: number;
   tiers: DisplayTier[];
   variants: VariantOption[];
+  qty: number;
+  onQtyChange: (qty: number) => void;
+  decoration: CartDecoration | null;
 }) {
   const { add } = useCart();
   const [sku, setSku] = useState(variants[0]?.sku ?? refId);
-  const [qty, setQty] = useState(moq);
   const [added, setAdded] = useState(false);
 
   const selected = variants.find((v) => v.sku === sku);
@@ -42,6 +47,7 @@ export function AddToCart({
       qty,
       moq,
       unitPriceShown: unit,
+      decoration,
     });
     setAdded(true);
     setTimeout(() => setAdded(false), 2500);
@@ -73,9 +79,12 @@ export function AddToCart({
         type="number"
         min={1}
         value={qty}
-        onChange={(e) => setQty(Math.max(1, Number(e.target.value) || 1))}
+        onChange={(e) => onQtyChange(Math.max(1, Number(e.target.value) || 1))}
         style={{ maxWidth: 160 }}
       />
+      <p className="small muted" style={{ marginTop: -12, marginBottom: 14 }}>
+        This quantity is shared with the printing calculator below.
+      </p>
 
       {belowMoq && (
         <p className="small" style={{ color: "#a4520f", marginTop: -10, marginBottom: 14 }}>
@@ -84,9 +93,17 @@ export function AddToCart({
       )}
 
       {unit !== null && (
-        <p className="small muted" style={{ marginBottom: 14 }}>
-          Indicative: {formatEur(unit)} / piece × {qty.toLocaleString()} ={" "}
+        <p className="small muted" style={{ marginBottom: 4 }}>
+          Product: {formatEur(unit)} / piece × {qty.toLocaleString()} ={" "}
           <strong>{formatEur(unit * qty)}</strong>
+        </p>
+      )}
+
+      {decoration && (
+        <p className="small muted" style={{ marginBottom: 14 }}>
+          + Decoration: {formatEur(decoration.unitCost)} / piece
+          {decoration.setupCost > 0 ? ` + ${formatEur(decoration.setupCost)} setup` : ""} —{" "}
+          {decoration.techniqueDescription}
         </p>
       )}
 

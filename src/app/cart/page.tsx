@@ -22,6 +22,13 @@ export default function CartPage() {
 
   const totalQty = items.reduce((n, i) => n + i.qty, 0);
 
+  function lineTotal(i: (typeof items)[number]): number | null {
+    if (i.unitPriceShown === null) return null;
+    const product = i.unitPriceShown * i.qty;
+    const decoration = i.decoration ? i.decoration.unitCost * i.qty + i.decoration.setupCost : 0;
+    return product + decoration;
+  }
+
   function set<K extends keyof typeof form>(key: K, value: string) {
     setForm((f) => ({ ...f, [key]: value }));
   }
@@ -47,6 +54,16 @@ export default function CartPage() {
             colour: i.colour,
             qty: i.qty,
             unitPriceShown: i.unitPriceShown,
+            decoration: i.decoration
+              ? {
+                  areaCode: i.decoration.areaCode,
+                  areaLabel: i.decoration.areaLabel,
+                  techniqueDescription: i.decoration.techniqueDescription,
+                  colours: i.decoration.colours,
+                  unitCost: i.decoration.unitCost,
+                  setupCost: i.decoration.setupCost,
+                }
+              : null,
           })),
         }),
       });
@@ -101,16 +118,26 @@ export default function CartPage() {
                 <tr>
                   <th>Item</th>
                   <th>Qty</th>
-                  <th>Indicative</th>
+                  <th className="figure">Indicative</th>
                   <th></th>
                 </tr>
               </thead>
               <tbody>
                 {items.map((i) => (
-                  <tr key={i.sku}>
+                  <tr key={i.lineId}>
                     <td>
                       {i.name}
                       {i.colour ? <span className="small muted"> · {i.colour}</span> : null}
+                      {i.decoration && (
+                        <>
+                          <br />
+                          <span className="small muted">
+                            + {i.decoration.techniqueDescription}
+                            {i.decoration.colours > 1 ? `, ${i.decoration.colours} colours` : ""}
+                            {i.decoration.areaLabel ? ` (${i.decoration.areaLabel})` : ""}
+                          </span>
+                        </>
+                      )}
                     </td>
                     <td style={{ width: 90 }}>
                       <input
@@ -118,18 +145,32 @@ export default function CartPage() {
                         min={1}
                         value={i.qty}
                         aria-label={`Quantity for ${i.name}`}
-                        onChange={(e) => setQty(i.sku, Number(e.target.value) || 1)}
+                        onChange={(e) => setQty(i.lineId, Number(e.target.value) || 1)}
                         style={{ marginBottom: 0 }}
                       />
                     </td>
-                    <td>
-                      {i.unitPriceShown ? formatEur(i.unitPriceShown * i.qty) : "On request"}
+                    <td className="figure">
+                      {(() => {
+                        const total = lineTotal(i);
+                        if (total === null) return "On request";
+                        return (
+                          <>
+                            {formatEur(total)}
+                            {i.decoration && (
+                              <>
+                                <br />
+                                <span className="small muted">incl. decoration</span>
+                              </>
+                            )}
+                          </>
+                        );
+                      })()}
                     </td>
                     <td style={{ width: 40 }}>
                       <button
                         className="btn"
                         style={{ padding: "4px 10px" }}
-                        onClick={() => remove(i.sku)}
+                        onClick={() => remove(i.lineId)}
                         aria-label={`Remove ${i.name}`}
                       >
                         ×

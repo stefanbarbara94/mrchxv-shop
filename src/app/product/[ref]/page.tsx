@@ -3,9 +3,8 @@ import type { Metadata } from "next";
 import { prisma } from "@/lib/db";
 import { labelFromSlug } from "@/lib/categories";
 import { formatEur, VAT_NOTE } from "@/lib/pricing";
-import { AddToCart } from "@/components/AddToCart";
 import { ProductImage } from "@/components/ProductImage";
-import { PrintCalculator } from "@/components/PrintCalculator";
+import { ProductActions } from "@/components/ProductActions";
 
 export const revalidate = 3600;
 
@@ -135,7 +134,7 @@ export default async function ProductPage({ params }: { params: { ref: string } 
         </div>
 
         <div style={{ marginTop: 24 }}>
-          <AddToCart
+          <ProductActions
             refId={product.ref}
             name={product.name}
             moq={product.moq}
@@ -146,14 +145,9 @@ export default async function ProductPage({ params }: { params: { ref: string } 
               size: v.size,
               stock: v.stock,
             }))}
+            printAreas={printAreas}
           />
         </div>
-
-        {printAreas.length > 0 && (
-          <div style={{ marginTop: 32 }}>
-            <PrintCalculator areas={printAreas} defaultQty={product.moq} />
-          </div>
-        )}
 
         {specs.some(([, v]) => v) && (
           <table className="tiers" style={{ marginTop: 32 }}>
