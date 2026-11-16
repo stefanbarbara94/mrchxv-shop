@@ -1,9 +1,10 @@
-"use client";
+﻿"use client";
 
 import { useState } from "react";
 import Link from "next/link";
 import { useCart } from "@/components/CartProvider";
 import { formatEur } from "@/lib/pricing";
+import { SHOW_PRICES } from "@/lib/flags";
 
 export default function CartPage() {
   const { items, remove, setQty, clear } = useCart();
@@ -83,7 +84,7 @@ export default function CartPage() {
         <p className="eyebrow">Quote request</p>
         <h1 className="h-page">Sent</h1>
         <p className="muted" style={{ marginTop: 16 }}>
-          Thanks — your request is in. We reply by email, usually within one
+          Thanks - your request is in. We reply by email, usually within one
           business day, with final pricing and decoration options.
         </p>
         <Link className="btn" style={{ marginTop: 24 }} href="/">
@@ -99,8 +100,9 @@ export default function CartPage() {
         <p className="eyebrow">Your cart</p>
         <h1 className="h-page">Request a quote</h1>
         <p className="muted" style={{ maxWidth: 560, marginTop: 12 }}>
-          Prices in the catalogue are indicative. Send us the cart and we come
-          back with a firm quote including decoration.
+          {SHOW_PRICES
+            ? "Prices in the catalogue are indicative. Send us the cart and we come back with a firm quote including decoration."
+            : "Send us the cart and we come back with a firm quote including decoration."}
         </p>
       </section>
 
@@ -109,7 +111,7 @@ export default function CartPage() {
           <h2 className="h-section">Items</h2>
           {items.length === 0 ? (
             <div className="notice" style={{ marginTop: 16 }}>
-              Your cart is empty — you can still send a general enquiry with the
+              Your cart is empty - you can still send a general enquiry with the
               form, or <Link href="/" style={{ textDecoration: "underline" }}>browse the catalogue</Link>.
             </div>
           ) : (
@@ -118,7 +120,7 @@ export default function CartPage() {
                 <tr>
                   <th>Item</th>
                   <th>Qty</th>
-                  <th className="figure">Indicative</th>
+                  {SHOW_PRICES && <th className="figure">Indicative</th>}
                   <th></th>
                 </tr>
               </thead>
@@ -127,7 +129,7 @@ export default function CartPage() {
                   <tr key={i.lineId}>
                     <td>
                       {i.name}
-                      {i.colour ? <span className="small muted"> · {i.colour}</span> : null}
+                      {i.colour ? <span className="small muted"> - {i.colour}</span> : null}
                       {i.decoration && (
                         <>
                           <br />
@@ -149,23 +151,25 @@ export default function CartPage() {
                         style={{ marginBottom: 0 }}
                       />
                     </td>
-                    <td className="figure">
-                      {(() => {
-                        const total = lineTotal(i);
-                        if (total === null) return "On request";
-                        return (
-                          <>
-                            {formatEur(total)}
-                            {i.decoration && (
-                              <>
-                                <br />
-                                <span className="small muted">incl. decoration</span>
-                              </>
-                            )}
-                          </>
-                        );
-                      })()}
-                    </td>
+                    {SHOW_PRICES && (
+                      <td className="figure">
+                        {(() => {
+                          const total = lineTotal(i);
+                          if (total === null) return "On request";
+                          return (
+                            <>
+                              {formatEur(total)}
+                              {i.decoration && (
+                                <>
+                                  <br />
+                                  <span className="small muted">incl. decoration</span>
+                                </>
+                              )}
+                            </>
+                          );
+                        })()}
+                      </td>
+                    )}
                     <td style={{ width: 40 }}>
                       <button
                         className="btn"
@@ -173,7 +177,7 @@ export default function CartPage() {
                         onClick={() => remove(i.lineId)}
                         aria-label={`Remove ${i.name}`}
                       >
-                        ×
+                        &times;
                       </button>
                     </td>
                   </tr>
@@ -234,7 +238,7 @@ export default function CartPage() {
             )}
 
             <button className="btn btn-primary" type="submit" disabled={status === "sending"}>
-              {status === "sending" ? "Sending…" : "Send request"}
+              {status === "sending" ? "Sending..." : "Send request"}
             </button>
             <p className="small muted" style={{ marginTop: 12 }}>
               We use these details only to prepare and send your quote. See our{" "}

@@ -1,7 +1,8 @@
-"use client";
+﻿"use client";
 
 import { useEffect, useMemo, useState } from "react";
 import { formatEur } from "@/lib/pricing";
+import { SHOW_PRICES } from "@/lib/flags";
 import type { CartDecoration } from "./CartProvider";
 
 type Tier = { minQty: number; price: number; additionalPrice: number | null };
@@ -27,7 +28,7 @@ type Area = {
   techniques: Technique[];
 };
 
-/** Highest tier whose minQty is ≤ qty, falling back to the lowest tier available. */
+/** Highest tier whose minQty is <= qty, falling back to the lowest tier available. */
 function tierForQty(tiers: Tier[], qty: number): Tier | null {
   const sorted = [...tiers].sort((a, b) => a.minQty - b.minQty);
   let match: Tier | null = null;
@@ -48,7 +49,7 @@ export function PrintCalculator({
   onQtyChange: (qty: number) => void;
   onSelectionChange: (decoration: CartDecoration | null) => void;
 }) {
-  // Off by default — nothing gets attached to the cart until someone
+  // Off by default - nothing gets attached to the cart until someone
   // deliberately asks for printing. Opening the product page, or just
   // browsing the area/technique options, must never silently add cost.
   const [wantsDecoration, setWantsDecoration] = useState(false);
@@ -78,7 +79,7 @@ export function PrintCalculator({
   const subtotal = unitCost !== null ? Math.max(unitCost * qty, technique?.minPrice ?? 0) : null;
 
   // Report the current, fully-resolved selection up to the parent whenever
-  // anything relevant changes — but only while the opt-in is checked.
+  // anything relevant changes - but only while the opt-in is checked.
   useEffect(() => {
     if (!wantsDecoration || !area || !technique || unitCost === null) {
       onSelectionChange(null);
@@ -93,7 +94,7 @@ export function PrintCalculator({
       unitCost,
       setupCost,
     });
-    // onSelectionChange intentionally omitted — parent passes a stable
+    // onSelectionChange intentionally omitted - parent passes a stable
     // setState function, and including it would need a useCallback there
     // to avoid an effect loop for no behavioural benefit.
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -133,13 +134,16 @@ export function PrintCalculator({
 
       {!wantsDecoration ? (
         <p className="small muted" style={{ marginTop: 8 }}>
-          Leave unchecked for a blank item. Check this to price a print and
-          have it included when you add to cart.
+          {SHOW_PRICES
+            ? "Leave unchecked for a blank item. Check this to price a print and have it included when you add to cart."
+            : "Leave unchecked for a blank item. Check this to request a print, and it will be included when you add to cart."}
         </p>
       ) : (
         <>
           <p className="small muted" style={{ marginTop: 4, marginBottom: 16 }}>
-            Indicative — confirmed in your quote. Added to your cart alongside the product.
+            {SHOW_PRICES
+              ? "Indicative - confirmed in your quote. Added to your cart alongside the product."
+              : "Printing cost is confirmed in your quote. Added to your cart alongside the product."}
           </p>
 
           {areas.length > 1 && (
@@ -155,8 +159,8 @@ export function PrintCalculator({
                 {areas.map((a, i) => (
                   <option key={a.id} value={i}>
                     {a.areaCode}
-                    {a.label ? ` — ${a.label}` : ""}
-                    {a.widthMm && a.heightMm ? ` (${a.widthMm}×${a.heightMm}mm)` : ""}
+                    {a.label ? ` - ${a.label}` : ""}
+                    {a.widthMm && a.heightMm ? ` (${a.widthMm}x${a.heightMm}mm)` : ""}
                   </option>
                 ))}
               </select>
@@ -231,27 +235,28 @@ export function PrintCalculator({
                 Shared with the order quantity above.
               </p>
 
-              {unitCost !== null && subtotal !== null ? (
-                <div style={{ marginTop: 4 }}>
-                  <p className="small figures">
-                    {formatEur(unitCost)} / piece × {qty.toLocaleString()} ={" "}
-                    <strong>{formatEur(subtotal)}</strong>
-                  </p>
-                  {setupCost > 0 && (
-                    <p className="small muted figures">
-                      + {formatEur(setupCost)} one-time setup
-                      {effectiveColours > 1 ? ` (${effectiveColours} colours)` : ""}
+              {SHOW_PRICES &&
+                (unitCost !== null && subtotal !== null ? (
+                  <div style={{ marginTop: 4 }}>
+                    <p className="small figures">
+                      {formatEur(unitCost)} / piece x {qty.toLocaleString()} ={" "}
+                      <strong>{formatEur(subtotal)}</strong>
                     </p>
-                  )}
-                  {technique?.minPrice ? (
-                    <p className="small muted" style={{ marginTop: 4 }}>
-                      Minimum print run charge may apply — confirmed in your quote.
-                    </p>
-                  ) : null}
-                </div>
-              ) : (
-                <p className="small muted">Pricing not available for this technique yet.</p>
-              )}
+                    {setupCost > 0 && (
+                      <p className="small muted figures">
+                        + {formatEur(setupCost)} one-time setup
+                        {effectiveColours > 1 ? ` (${effectiveColours} colours)` : ""}
+                      </p>
+                    )}
+                    {technique?.minPrice ? (
+                      <p className="small muted" style={{ marginTop: 4 }}>
+                        Minimum print run charge may apply - confirmed in your quote.
+                      </p>
+                    ) : null}
+                  </div>
+                ) : (
+                  <p className="small muted">Pricing not available for this technique yet.</p>
+                ))}
             </>
           )}
         </>

@@ -1,6 +1,7 @@
-import Link from "next/link";
+﻿import Link from "next/link";
 import { priceRangeLabel, VAT_NOTE, type DisplayTier } from "@/lib/pricing";
 import { labelFromSlug } from "@/lib/categories";
+import { SHOW_PRICES } from "@/lib/flags";
 import { ProductImage } from "./ProductImage";
 
 export function ProductCard({
@@ -16,7 +17,7 @@ export function ProductCard({
   mainImage: string | null;
   tiers: DisplayTier[];
 }) {
-  const range = priceRangeLabel(tiers);
+  const range = SHOW_PRICES ? priceRangeLabel(tiers) : null;
   return (
     <Link href={`/product/${refId}`} className="card">
       <div className="thumb">
@@ -28,7 +29,11 @@ export function ProductCard({
         <div className="price-row">
           <span className="leader" />
           <span className="price figures">
-            {range ? `${range} ${VAT_NOTE}` : "On request"}
+            {SHOW_PRICES
+              ? range
+                ? `${range} ${VAT_NOTE}`
+                : "On request"
+              : "Request a quote"}
           </span>
         </div>
       </div>

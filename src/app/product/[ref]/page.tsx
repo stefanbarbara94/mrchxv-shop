@@ -1,8 +1,9 @@
-import { notFound } from "next/navigation";
+﻿import { notFound } from "next/navigation";
 import type { Metadata } from "next";
 import { prisma } from "@/lib/db";
 import { labelFromSlug } from "@/lib/categories";
 import { formatEur, VAT_NOTE } from "@/lib/pricing";
+import { SHOW_PRICES } from "@/lib/flags";
 import { ProductImage } from "@/components/ProductImage";
 import { ProductActions } from "@/components/ProductActions";
 
@@ -20,7 +21,7 @@ export async function generateMetadata({
   if (!product) return { title: "Product not found" };
   return {
     title: product.name,
-    description: product.description?.slice(0, 160) ?? `${product.name} — MRCHXV Shop`,
+    description: product.description?.slice(0, 160) ?? `${product.name} - MRCHXV Shop`,
   };
 }
 
@@ -76,6 +77,9 @@ export default async function ProductPage({ params }: { params: { ref: string } 
     .filter((t) => t.price !== null)
     .map((t) => ({ minQty: t.minQty, price: Number(t.price) }));
 
+  // When prices are hidden, never send them to the browser.
+  const tiersForClient = SHOW_PRICES ? tiers : [];
+
   const specs: [string, string | null][] = [
     ["Composition", product.composition],
     ["Dimensions", product.dimensions],
@@ -105,7 +109,11 @@ export default async function ProductPage({ params }: { params: { ref: string } 
         )}
 
         <div style={{ marginTop: 24 }}>
-          {tiers.length > 0 ? (
+          {!SHOW_PRICES ? (
+            <div className="notice">
+              Pricing is by quote. Add this item to your cart and we&apos;ll send you a quote.
+            </div>
+          ) : tiers.length > 0 ? (
             <table className="tiers">
               <thead>
                 <tr>
@@ -124,11 +132,12 @@ export default async function ProductPage({ params }: { params: { ref: string } 
             </table>
           ) : (
             <div className="notice">
-              Price on request — add it to your cart and we&apos;ll quote it.
+              Price on request - add it to your cart and we&apos;ll quote it.
             </div>
           )}
           <p className="small muted" style={{ marginTop: 8 }}>
-            Indicative, before decoration. Final pricing arrives with your quote.
+            {SHOW_PRICES ? "Indicative, before decoration. " : ""}
+            Final pricing arrives with your quote.
             Delivery: approx. {product.leadTimeDays}.
           </p>
         </div>
@@ -138,7 +147,7 @@ export default async function ProductPage({ params }: { params: { ref: string } 
             refId={product.ref}
             name={product.name}
             moq={product.moq}
-            tiers={tiers}
+            tiers={tiersForClient}
             variants={product.variants.map((v) => ({
               sku: v.sku,
               colour: v.colour,
